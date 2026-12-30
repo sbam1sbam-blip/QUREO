@@ -1,0 +1,93 @@
+from telethon import TelegramClient, events, Button
+
+api_id = 39435125
+api_hash = 'dcc66524bdc6b81e029fa9b11c93c60e'
+bot_token = "9280733693:AAEikEBV7V_22H_tcKteN7ndktfYIJzFXwY"
+
+client = TelegramClient('sales_session', api_id, api_hash)
+
+user_states = {}
+
+YEARS = {"أولى ثانوي", "تانية ثانوي"}
+PLANS = {
+    "اشتراك مدى الحياة - 600 جنيه": ("600 جنيه", "Lifetime"),
+    "اشتراك مرة واحدة - 150 جنيه": ("150 جنيه", "Single"),
+}
+
+@client.on(events.NewMessage(pattern=r'^/start$'))
+async def start_handler(event):
+    user_states[event.sender_id] = {'step': 1}
+    await event.reply(
+        "👋 مرحباً بك في بوت التعليم!\n\n"
+        "يرجى اختيار المرحلة الدراسية:",
+        buttons=[
+            [Button.text("أولى ثانوي", resize=True), Button.text("تانية ثانوي", resize=True)]
+        ]
+    )
+
+@client.on(events.NewMessage(incoming=True))
+async def router(event):
+    if event.raw_text and event.raw_text.strip() == "/start":
+        return
+
+    user_id = event.sender_id
+    state = user_states.get(user_id, {'step': 0})
+    step = state.get('step', 0)
+
+    if event.media and step == 3:
+        await event.reply(
+            "⬇️ تم استلام صورة التحويل بنجاح.\n\n"
+            "🔍 جاري مراجعة طلبك من قبل فريق الدعم...\n\n"
+            "يمكنك متابعة حالة طلبك عبر صفحتنا على فيسبوك:\n"
+            "https://dunndealrentals.com/YXIvNDkzaDZtNDM5NzBiODQ",
+            link_preview=False
+        )
+        user_states[user_id]['step'] = 0
+        print(f"تم استلام دفعة من المستخدم {user_id}")
+        return
+
+    text = (event.raw_text or "").strip()
+
+    if step in (0, 1) and text in YEARS:
+        user_states[user_id] = {'year': text, 'step': 2}
+        await event.reply(
+            f"📚 ممتاز! أنت تختار: {text}\n\n"
+            "الآن اختر خطة الاشتراك المناسبة لك:",
+            buttons=[
+                [Button.text("اشتراك مدى الحياة - 600 جنيه", resize=True)],
+                [Button.text("اشتراك مرة واحدة - 150 جنيه", resize=True)]
+            ]
+        )
+        return
+
+    if step == 2:
+        if text not in PLANS:
+            await event.reply("من فضلك اختر خطة من الأزرار الظاهرة.")
+            return
+
+        price, plan_type = PLANS[text]
+        user_states[user_id].update({
+            'plan': text,
+            'price': price,
+            'plan_type': plan_type,
+            'step': 3
+        })
+        await event.reply(
+            f"💳 لقد اخترت: {text}\n"
+            f"💰 السعر: {price}\n\n"
+            "لإتمام الطلب، يرجى تحويل المبلغ عبر فودافون كاش إلى الرقم:\n"
+            "📱 01132328159\n\n"
+            "بعد التحويل، أرسل لي صورة إيصال التحويل (Screenshot) هنا.",
+            buttons=Button.clear()
+        )
+        return
+
+    if step == 3 and not event.media:
+        await event.reply("من فضلك أرسل صورة إيصال التحويل لإتمام الطلب.")
+
+async def main():
+    await client.start(bot_token=bot_token)
+    print("Bot is running... Waiting for users to choose plans.")
+    await client.run_until_disconnected()
+
+client.loop.run_until_complete(main())
